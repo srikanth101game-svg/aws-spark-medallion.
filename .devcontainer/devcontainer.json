@@ -4,7 +4,7 @@
   // in docker/ (SeaweedFS as S3, Spark as EMR, Postgres as Snowflake, Airflow) runs in the browser.
   // After the codespace opens, type:   make demo
   "name": "ShopStream - AWS Spark medallion",
-  "image": "mcr.microsoft.com/devcontainers/python:1-3.11-bookworm",
+  "build": { "dockerfile": "Dockerfile" },
 
   // The Docker stack needs about 5 GB of RAM while Spark runs: ask for the 4-core / 16 GB machine.
   "hostRequirements": {
@@ -13,12 +13,9 @@
     "storage": "32gb"
   },
 
+  // Python 3.11 and Java 17 come from .devcontainer/Dockerfile; Docker from this feature.
   "features": {
-    "ghcr.io/devcontainers/features/docker-in-docker:2": {},
-    "ghcr.io/devcontainers/features/java:1": {
-      "version": "17",
-      "jdkDistro": "tem"
-    }
+    "ghcr.io/devcontainers/features/docker-in-docker:2": {}
   },
 
   "forwardPorts": [8080, 8081, 8888],
@@ -31,6 +28,7 @@
   },
 
   // Plain local mode (make run / make test) needs PySpark in the codespace itself.
+  // The Docker stack (make demo) does not: Spark and Airflow run in their own containers.
   "postCreateCommand": "pip install --user -U pip setuptools wheel && pip install --user -r requirements.txt && chmod +x scripts/*.sh",
 
   "customizations": {
