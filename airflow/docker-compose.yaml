@@ -1,0 +1,30 @@
+# Local Airflow for the ShopStream DAG: one container running `airflow standalone`
+# (API server + scheduler + DAG processor + triggerer, SQLite metadata DB).
+# Good for a personal demo; production would use MWAA or the official multi-container compose file.
+#
+#   cd airflow
+#   docker compose up -d          # first start downloads the image (~1.5 GB)
+#   open http://localhost:8080
+#   docker compose down           # stop (add -v to also delete the Airflow database)
+#
+# Settings and AWS keys come from airflow/.env (never commit it). See docs/AWS_SETUP_WINDOWS.md.
+services:
+  airflow:
+    image: apache/airflow:3.4.0     # includes the Amazon provider
+    command: standalone
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      AIRFLOW__CORE__LOAD_EXAMPLES: "False"
+      # UI only listens on this laptop (see ports), so skip the login screen.
+      AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_ALL_ADMINS: "True"
+      # "aws_default" connection with no keys in it: boto3 picks up AWS_ACCESS_KEY_ID /
+      # AWS_SECRET_ACCESS_KEY from .env. Region is set here.
+      AIRFLOW_CONN_AWS_DEFAULT: '{"conn_type": "aws", "extra": {"region_name": "${AWS_DEFAULT_REGION:-us-east-1}"}}'
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - ./dags:/opt/airflow/dags
+      - airflow-home:/opt/airflow
+volumes:
+  airflow-home:

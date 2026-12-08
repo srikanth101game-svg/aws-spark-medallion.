@@ -1,0 +1,144 @@
+# ShopStream on your laptop, 100% free and open source. One command starts everything:
+#
+#   cd docker
+#   docker compose up -d --build        # first time: builds 2 images, downloads ~3 GB
+#
+# AWS service        ->  free stand-in here        UI on this laptop
+# S3                 ->  SeaweedFS (S3 API)        http://localhost:8888  (file browser)
+# EMR (Spark)        ->  spark-master + worker     http://localhost:8081  (Spark master UI)
+# Airflow / MWAA     ->  Airflow 3 standalone      http://localhost:8080
+# Snowflake          ->  PostgreSQL                localhost:5432 (any SQL client)
+# Frankfurter API    ->  the real API (free)
+#
+# Memory: about 4-5 GB in total while a Spark job runs. Stop with `docker compose down`
+# (add -v to delete all data and start fresh). Full guide: docs/DOCKER_LOCAL_WINDOWS.md
+#
+# Credentials below are local-only demo values. Nothing here is reachable from outside this
+# laptop: every port is bound to 127.0.0.1.
+
+x-s3-env: &s3-env
+  S3_ENDPOINT: http://seaweedfs:8333
+  S3_ACCESS_KEY: shopstream
+  S3_SECRET_KEY: shopstream123
+
+name: shopstream
+
+services:
+  # ------------------------------------------------------------------ S3 stand-in
+  seaweedfs:
+    image: chrislusf/seaweedfs:4.57
+    command: >
+      server -dir=/data -ip=seaweedfs -ip.bind=0.0.0.0
+      -master.volumeSizeLimitMB=1024 -volume.max=0
+      -s3 -s3.port=8333 -s3.config=/etc/seaweedfs/s3.json
+    volumes:
+      - ./seaweedfs/s3.json:/etc/seaweedfs/s3.json:ro
+      - seaweedfs-data:/data
+    ports:
+      - "127.0.0.1:8333:8333"   # S3 API
+      - "127.0.0.1:8888:8888"   # filer: browse buckets under /buckets/
+      - "127.0.0.1:9333:9333"   # master status page
+    restart: unless-stopped
+
+  # Creates the buckets and uploads sample_data/landing/orders, then exits.
+  storage-init:
+    image: amazon/aws-cli:2.43.4
+    entrypoint: ["/bin/sh", "/init/load_landing.sh"]
+    environment:
+      S3_ENDPOINT: http://seaweedfs:8333
+      AWS_ACCESS_KEY_ID: shopstream
+      AWS_SECRET_ACCESS_KEY: shopstream123
+      AWS_DEFAULT_REGION: us-east-1
+    volumes:
+      - ./storage-init/load_landing.sh:/init/load_landing.sh:ro
+      - ../sample_data/landing/orders:/seed/orders:ro
+    depends_on:
+      - seaweedfs
+    restart: "no"
+
+  # ------------------------------------------------------------------ Snowflake stand-in
+  postgres:
+    image: postgres:18.7-alpine
+    environment:
+      POSTGRES_DB: shopstream
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    volumes:
+      - ./postgres/01_crm.sql:/docker-entrypoint-initdb.d/01_crm.sql:ro
+      - ../sample_data/snowflake:/seed:ro
+      - postgres-data:/var/lib/postgresql
+    ports:
+      - "127.0.0.1:5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d shopstream"]
+      interval: 5s
+      retries: 20
+    restart: unless-stopped
+
+  # ------------------------------------------------------------------ EMR stand-in
+  spark-master:
+    build: ./spark
+    image: shopstream/spark:3.5.10
+    hostname: spark-master
+    command: spark-class org.apache.spark.deploy.master.Master --host spark-master --port 7077 --webui-port 8080
+    environment:
+      SPARK_PUBLIC_DNS: localhost       # so links in the UI open on your laptop
+    ports:
+      - "127.0.0.1:8081:8080"   # Spark master UI
+    restart: unless-stopped
+
+  spark-worker:
+    image: shopstream/spark:3.5.10
+    hostname: spark-worker
+    command: >
+      spark-class org.apache.spark.deploy.worker.Worker spark://spark-master:7077
+      --cores 2 --memory 1536m --webui-port 8081
+    environment:
+      SPARK_PUBLIC_DNS: localhost
+    ports:
+      - "127.0.0.1:8082:8081"   # Spark worker UI (executor logs)
+    depends_on:
+      - spark-master
+    restart: unless-stopped
+
+  # ------------------------------------------------------------------ Airflow
+  airflow:
+    build: ./airflow
+    image: shopstream/airflow:3.4.0-spark3.5.10
+    hostname: airflow                   # Spark executors connect back to the driver by this name
+    command: standalone
+    environment:
+      <<: *s3-env
+      AIRFLOW__CORE__LOAD_EXAMPLES: "False"
+      AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "False"
+      AIRFLOW__CORE__PARALLELISM: "4"
+      AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_ALL_ADMINS: "True"   # UI only on this laptop: no login
+      # Airflow connection as an environment variable (not listed in the UI, but it works).
+      AIRFLOW_CONN_S3_LOCAL: '{"conn_type": "aws", "login": "shopstream", "password": "shopstream123", "extra": {"endpoint_url": "http://seaweedfs:8333", "region_name": "us-east-1"}}'
+      SPARK_MASTER_URL: spark://spark-master:7077
+      # Read by conf/pipeline.yaml (docker section)
+      SHOPSTREAM_HOME: /opt/shopstream
+      FX_MODE: ${FX_MODE:-api}
+      CRM_JDBC_URL: jdbc:postgresql://postgres:5432/shopstream
+      CRM_USER: etl_reader
+      CRM_PASSWORD: etl_reader
+    volumes:
+      - ./airflow/dags:/opt/airflow/dags
+      - ..:/opt/shopstream:ro            # the whole project: code, config, sample FX files
+      - airflow-home:/opt/airflow
+    ports:
+      - "127.0.0.1:8080:8080"   # Airflow UI
+      - "127.0.0.1:4040:4040"   # Spark driver UI (only while a job is running)
+    depends_on:
+      postgres:
+        condition: service_healthy
+      spark-master:
+        condition: service_started
+      storage-init:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+volumes:
+  seaweedfs-data:
+  postgres-data:
+  airflow-home:

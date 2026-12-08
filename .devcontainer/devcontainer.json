@@ -1,0 +1,48 @@
+{
+  // GitHub Codespaces / VS Code Dev Container for the ShopStream medallion pipeline.
+  // Gives you Python 3.11, Java 17 and Docker (Docker-in-Docker), so the whole free stack
+  // in docker/ (SeaweedFS as S3, Spark as EMR, Postgres as Snowflake, Airflow) runs in the browser.
+  // After the codespace opens, type:   make demo
+  "name": "ShopStream - AWS Spark medallion",
+  "image": "mcr.microsoft.com/devcontainers/python:1-3.11-bookworm",
+
+  // The Docker stack needs about 5 GB of RAM while Spark runs: ask for the 4-core / 16 GB machine.
+  "hostRequirements": {
+    "cpus": 4,
+    "memory": "16gb",
+    "storage": "32gb"
+  },
+
+  "features": {
+    "ghcr.io/devcontainers/features/docker-in-docker:2": {},
+    "ghcr.io/devcontainers/features/java:1": {
+      "version": "17",
+      "jdkDistro": "tem"
+    }
+  },
+
+  "forwardPorts": [8080, 8081, 8888],
+  "portsAttributes": {
+    "8080": { "label": "Airflow", "onAutoForward": "notify" },
+    "8081": { "label": "Spark master", "onAutoForward": "notify" },
+    "8888": { "label": "SeaweedFS (S3 files)", "onAutoForward": "notify" },
+    "4040": { "label": "Spark driver (while a job runs)", "onAutoForward": "silent" },
+    "8082": { "label": "Spark worker", "onAutoForward": "silent" }
+  },
+
+  // Plain local mode (make run / make test) needs PySpark in the codespace itself.
+  "postCreateCommand": "pip install --user -U pip setuptools wheel && pip install --user -r requirements.txt && chmod +x scripts/*.sh",
+
+  "customizations": {
+    "codespaces": {
+      "openFiles": ["docs/CODESPACES.md"]
+    },
+    "vscode": {
+      "extensions": [
+        "ms-python.python",
+        "ms-azuretools.vscode-docker",
+        "bierner.markdown-mermaid"
+      ]
+    }
+  }
+}

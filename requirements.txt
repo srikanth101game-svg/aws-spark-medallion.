@@ -1,0 +1,7 @@
+# Local development / tests. EMR 7.x already ships Spark 3.5; only pyyaml is added by bootstrap.
+pyspark==3.5.3
+pyyaml>=6.0
+pytest>=8.0
+# For the Airflow DAG (local parse check only; MWAA provides these):
+# apache-airflow>=2.9
+# apache-airflow-providers-amazon>=9.0

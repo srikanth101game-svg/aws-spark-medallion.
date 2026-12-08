@@ -1,0 +1,38 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "ReadLandingAndArtifacts",
+      "Effect": "Allow",
+      "Action": ["s3:GetObject", "s3:ListBucket", "s3:GetBucketLocation"],
+      "Resource": [
+        "arn:aws:s3:::shopstream-landing-dev", "arn:aws:s3:::shopstream-landing-dev/*",
+        "arn:aws:s3:::shopstream-artifacts-dev", "arn:aws:s3:::shopstream-artifacts-dev/*"
+      ]
+    },
+    {
+      "Sid": "ReadWriteLake",
+      "Effect": "Allow",
+      "Action": ["s3:GetObject", "s3:PutObject", "s3:DeleteObject", "s3:ListBucket", "s3:GetBucketLocation", "s3:AbortMultipartUpload"],
+      "Resource": ["arn:aws:s3:::shopstream-lake-dev", "arn:aws:s3:::shopstream-lake-dev/*"]
+    },
+    {
+      "Sid": "WriteEmrLogs",
+      "Effect": "Allow",
+      "Action": ["s3:PutObject", "s3:ListBucket"],
+      "Resource": ["arn:aws:s3:::shopstream-logs-dev", "arn:aws:s3:::shopstream-logs-dev/*"]
+    },
+    {
+      "Sid": "ReadSnowflakeSecret",
+      "Effect": "Allow",
+      "Action": ["secretsmanager:GetSecretValue"],
+      "Resource": "arn:aws:secretsmanager:us-east-1:123456789012:secret:shopstream/snowflake-*"
+    },
+    {
+      "Sid": "UseLakeKmsKey",
+      "Effect": "Allow",
+      "Action": ["kms:Decrypt", "kms:GenerateDataKey"],
+      "Resource": "arn:aws:kms:us-east-1:123456789012:key/REPLACE_WITH_KEY_ID"
+    }
+  ]
+}

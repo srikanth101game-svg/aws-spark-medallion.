@@ -1,0 +1,12 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "PassOurInstanceProfileRoleToEc2",
+      "Effect": "Allow",
+      "Action": "iam:PassRole",
+      "Resource": "arn:aws:iam::123456789012:role/shopstream-emr-ec2-role",
+      "Condition": { "StringLike": { "iam:PassedToService": "ec2.amazonaws.com*" } }
+    }
+  ]
+}

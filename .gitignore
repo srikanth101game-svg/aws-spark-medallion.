@@ -1,0 +1,15 @@
+_local_lake/
+build/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+spark-warehouse/
+metastore_db/
+derby.log
+.env
+# Never commit credentials or keys
+secrets/
+*.p8
+airflow/.env
+airflow/logs/

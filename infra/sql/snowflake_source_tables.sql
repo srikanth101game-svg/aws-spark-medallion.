@@ -1,0 +1,48 @@
+-- Snowflake side of the pipeline: what the CRM team owns, plus a read-only service user for Spark.
+-- Paste into a Snowsight SQL worksheet and click "Run All" (the arrow's drop-down). Then run
+-- snowflake_load_sample_data.sql to fill the tables with sample_data/snowflake/*.csv.
+USE ROLE ACCOUNTADMIN;
+
+-- Smallest warehouse, suspends after 60 seconds idle, so a trial's credits last.
+CREATE WAREHOUSE IF NOT EXISTS ETL_WH
+  WAREHOUSE_SIZE = XSMALL AUTO_SUSPEND = 60 AUTO_RESUME = TRUE INITIALLY_SUSPENDED = TRUE;
+
+CREATE DATABASE IF NOT EXISTS SHOPSTREAM;
+CREATE SCHEMA IF NOT EXISTS SHOPSTREAM.CRM;
+
+CREATE TABLE IF NOT EXISTS SHOPSTREAM.CRM.CUSTOMERS (
+  CUSTOMER_ID   VARCHAR PRIMARY KEY,
+  FULL_NAME     VARCHAR,
+  EMAIL         VARCHAR,
+  COUNTRY       VARCHAR(2),
+  SIGNUP_DATE   DATE,
+  LOYALTY_TIER  VARCHAR,
+  UPDATED_AT    TIMESTAMP_NTZ
+);
+
+CREATE TABLE IF NOT EXISTS SHOPSTREAM.CRM.PRODUCTS (
+  PRODUCT_ID      VARCHAR PRIMARY KEY,
+  PRODUCT_NAME    VARCHAR,
+  CATEGORY        VARCHAR,
+  LIST_PRICE_USD  NUMBER(12,2),
+  IS_ACTIVE       BOOLEAN,
+  UPDATED_AT      TIMESTAMP_NTZ
+);
+
+-- Read-only role for the pipeline
+CREATE ROLE IF NOT EXISTS ETL_READER;
+GRANT USAGE ON WAREHOUSE ETL_WH TO ROLE ETL_READER;
+GRANT USAGE ON DATABASE SHOPSTREAM TO ROLE ETL_READER;
+GRANT USAGE ON SCHEMA SHOPSTREAM.CRM TO ROLE ETL_READER;
+GRANT SELECT ON TABLE SHOPSTREAM.CRM.CUSTOMERS TO ROLE ETL_READER;
+GRANT SELECT ON TABLE SHOPSTREAM.CRM.PRODUCTS TO ROLE ETL_READER;
+
+-- Service user for Spark. TYPE = SERVICE means no password and no MFA prompts: it logs in with
+-- a key pair. Set its public key afterwards with the ALTER USER line that
+-- scripts/make_snowflake_keypair.py prints.
+CREATE USER IF NOT EXISTS SVC_SHOPSTREAM
+  TYPE = SERVICE
+  DEFAULT_ROLE = ETL_READER
+  DEFAULT_WAREHOUSE = ETL_WH
+  COMMENT = 'ShopStream EMR pipeline (read-only)';
+GRANT ROLE ETL_READER TO USER SVC_SHOPSTREAM;
